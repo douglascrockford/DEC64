@@ -610,8 +610,22 @@ floor_dinky
 dec64_multiply;(multiplicand: dec64, multiplier: dec64) returns product: dec64
 
 ; Multiply two dec64 numbers together.
+; If the two exponents are both zero, multiply directly and check for overflow.
 
 ; Clobbers x4 thru x11.
+
+    orr     x5, x0, x1
+    ands    xzr, x5, 255
+    b.ne    multiply_begin
+    asr     x6, x1, 8               ; x6 is the second coefficient
+    mul     x8, x0, x6              ; x8 is the scaled product
+    smulh   x9, x0, x6              ; x9 is the high part of the product
+    subs    xzr, x9, x8, asr 63     ; did the product fit in 56 bits?
+    b.ne    multiply_begin
+    mov     x0, x8
+    ret
+
+multiply_begin
 
     asr     x4, x0, 8               ; x4 is the first coefficient
     sxtb    x5, w0                  ; x5 is the first exponent

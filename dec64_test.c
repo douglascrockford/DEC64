@@ -1354,6 +1354,13 @@ static void test_all_multiply() {
     test_multiply(negative_maxint, maxint, dec64_new(-12980742146337069, 17), "-maxint * maxint");
     test_multiply(maxnum, maxnum, nan, "maxnum * maxnum");
     test_multiply(maxnum, minnum, maxint, "maxnum * minnum");
+    test_multiply(negative_maxint, one, negative_maxint, "-2^55 * 1");
+    test_multiply(negative_maxint, negative_one, maxint_plus, "-2^55 * -1");
+    test_multiply(dec64_new(-268435456LL, 0), dec64_new(134217728LL, 0), negative_maxint, "-2^28 * 2^27");
+    test_multiply(dec64_new(268435456LL, 0), dec64_new(134217728LL, 0), maxint_plus, "2^28 * 2^27");
+    test_multiply(dec64_new(189812531LL, 0), dec64_new(189812531LL, 0), dec64_new(36028796924625961LL, 0), "189812531 * 189812531");
+    test_multiply(dec64_new(189812532LL, 0), dec64_new(189812532LL, 0), dec64_new(3602879730425102LL, 1), "189812532 * 189812532");
+    test_multiply(dec64_new(-189812532LL, 0), dec64_new(189812532LL, 0), dec64_new(-3602879730425102LL, 1), "-189812532 * 189812532");
 }
 
 static void test_all_neg() {
