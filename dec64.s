@@ -1156,30 +1156,54 @@ dec64_is_equal;(comparahend: dec64, comparator: dec64) returns comparison: dec64
 
 ; If the comparator is nan, then we pass the problem to dec64_is_nan.
 
-    and     x7, x1, 0xFF            ; x7 is the second exponent
-    subs    xzr, x7, 0x80
+    sxtb    x7, w1                  ; x7 is the second exponent
+    subs    xzr, x7, -128
     b.eq    dec64_is_nan
 
 ; If the exponents are equal, then the numbers are not.
-; If the signs are not equal, then the numbers are not.
+; If the signs are not equal, or if the comparahend is nan, then the numbers are not.
 
+    sxtb    x5, w0                  ; x5 is the first exponent
+    subs    x9, x5, x7              ; x9 is the exponent difference
+    b.eq    return_false
     eor     x4, x0, x1
-    asr     x4, x4, 63              ; x4 is 0 if the signs match
-    and     x5, x0, 0xFF            ; x5 is the first exponent
-    subs    xzr, x5, x7             ; do the exponents match?
-    csinv   x5, x4, xzr, ne
-    cbnz    x5, return_false
+    tbnz    x4, 63, return_false
+    subs    xzr, x5, -128
+    b.eq    return_false
 
-; Do it the hard way.
+; Extract the coefficients. If both are zero, then the numbers are equal.
 
-    mov     x15, x30
-    adr     x30, is_equal_subtract_return
-    b       dec64_subtract
+    asr     x4, x0, 8               ; x4 is the first coefficient
+    asr     x6, x1, 8               ; x6 is the second coefficient
+    orr     x8, x4, x6
+    cbz     x8, return_true
 
-is_equal_subtract_return
+; Make both coefficients positive and put the one with the larger exponent in x4.
 
-    mov     x30, x15
-    cbz     x0, return_true
+    ands    xzr, x4, x4
+    cneg    x4, x4, mi
+    cneg    x6, x6, mi
+    ands    xzr, x9, x9
+    b.pl    is_equal_scale
+    mov     x8, x4
+    mov     x4, x6
+    mov     x6, x8
+    sub     x9, xzr, x9
+
+is_equal_scale
+
+; The maximum coefficient magnitude is 2**55, which is less than 10**17.
+; If the exponent difference is 17 or more, then the numbers cannot be equal.
+
+    subs    xzr, x9, 17
+    b.ge    return_false
+    adr     x10, power
+    ldr     x10, [x10, x9, lsl 3]   ; x10 is a power of ten
+    umulh   x8, x4, x10             ; x8 is the high extension of the product
+    cbnz    x8, return_false
+    mul     x4, x4, x10             ; x4 is the scaled coefficient
+    subs    xzr, x4, x6
+    b.eq    return_true
     b       return_false
 
 ; -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --

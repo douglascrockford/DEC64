@@ -997,6 +997,15 @@ static void test_all_is_equal() {
     test_is_equal(negative_maxint, negative_one, false, "-maxint = -1");
     test_is_equal(0x1437EEECD800000LL, 0x52D09F700003LL, true, "17!");
     test_is_equal(two_55, maxint_plus, true, "two_55");
+    test_is_equal(dec64_new(1, 16), dec64_new(10000000000000000LL, 0), true, "1e16 = 10^16");
+    test_is_equal(dec64_new(10000000000000000LL, 0), dec64_new(1, 16), true, "10^16 = 1e16");
+    test_is_equal(dec64_new(-1, 16), dec64_new(-10000000000000000LL, 0), true, "-1e16 = -10^16");
+    test_is_equal(dec64_new(-1, 0), dec64_new(-100, -2), true, "-1 = -100e-2");
+    test_is_equal(dec64_new(-1, 0), dec64_new(-101, -2), false, "-1 = -101e-2");
+    test_is_equal(dec64_new(-3602879701896396LL, 1), dec64_new(-36028797018963960LL, 0), true, "large neg equal");
+    test_is_equal(dec64_new(-36028797018963968LL, 0), dec64_new(-36028797018963968LL, 1), false, "min coeff diff exp");
+    test_is_equal(0x000000000000007FLL, 0x0000000000000081LL, true, "0e127 = 0e-127");
+    test_is_equal(dec64_new(1, 127), dec64_new(1, -127), false, "1e127 = 1e-127");
 }
 
 static void test_all_is_false() {
