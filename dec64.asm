@@ -1,7 +1,7 @@
 title   dec64.asm for x64.
 
 ; dec64.com
-; 2025-12-15
+; 2026-12-23
 ; Public Domain
 
 ; No warranty expressed or implied. Use at your own risk. You have been warned.
@@ -64,7 +64,7 @@ title   dec64.asm for x64.
 ;   dec64_subtract(nan, n)
 ;
 ; This file can be processed with Microsoft's ML64.exe. There might be other
-; assemblers that can process this file, but that has not been tested.
+; assemblers that can process this file.
 ;
 ;       You know what goes great with those defective pentium chips?
 ;       Defective pentium salsa! (David Letterman)
@@ -105,8 +105,8 @@ public dec64_ceiling;(number: dec64)
 public dec64_coefficient;(number: dec64)
 ;   returns coefficient: int64
 
-public dec64_dec;(number: dec64)
-;   returns difference: dec64
+public dec64_dec;(decremend: dec64)
+;   returns decremation: dec64
 
 public dec64_divide;(dividend: dec64, divisor: dec64)
 ;   returns quotient: dec64
@@ -118,7 +118,7 @@ public dec64_floor;(number: dec64)
 ;   returns integer: dec64
 
 public dec64_inc;(number: dec64)
-;   returns sum: dec64
+;   returns incremation: dec64
 
 public dec64_integer_divide;(dividend: dec64, divisor: dec64)
 ;   returns quotient: dec64
@@ -527,7 +527,7 @@ round_normal:
     pad; -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
 
 dec64_dec: function_with_one_parameter
-;(number: dec64) returns difference: dec64
+;(incremend: dec64) returns decremation: dec64
 
 ; Subtract 1 from a dec64 number. This is a special case for fast integers.
 
@@ -551,7 +551,7 @@ dec_slow:
     pad; -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
 
 dec64_inc: function_with_one_parameter
-;(number: dec64) returns sum: dec64
+;(incremend: dec64) returns incremation: dec64
 
 ; Add 1 to a dec64 number. This is a special case for fast integers.
 

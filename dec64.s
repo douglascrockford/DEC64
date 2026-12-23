@@ -1,5 +1,5 @@
 ; dec64.s
-; 2024-04-09
+; 2026-12-23
 ; Public Domain
 
 ; No warranty expressed or implied. Use at your own risk. You have been warned.
@@ -89,8 +89,8 @@
     global dec64_coefficient [func];(number: dec64)
 ;   returns coefficient: int64
 
-    global dec64_dec [func];(number: dec64)
-;   returns difference: dec64
+    global dec64_dec [func];(decremend: dec64)
+;   returns decremation: dec64
 
     global dec64_divide [func];(dividend: dec64, divisor: dec64)
 ;   returns quotient: dec64
@@ -102,7 +102,7 @@
 ;   returns integer: dec64
 
     global dec64_inc [func];(number: dec64)
-;   returns sum: dec64
+;   returns incremation: dec64
 
     global dec64_integer_divide [func];(dividend: dec64, divisor: dec64)
 ;   returns quotient: dec64
@@ -378,7 +378,7 @@ round_normal
 
 ; -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
 
-dec64_dec;(number: dec64) returns difference: dec64
+dec64_dec;(decremend: dec64) returns decremation: dec64
 
     mov     x1, 256
     b       dec64_subtract
@@ -386,7 +386,7 @@ dec64_dec;(number: dec64) returns difference: dec64
 ; -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
 
 
-dec64_inc;(number: dec64) returns sum: dec64
+dec64_inc;(number: dec64) returns incremation: dec64
 
     mov     x1, 256
     b       dec64_add

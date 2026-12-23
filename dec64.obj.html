@@ -110,6 +110,8 @@ th:after {
     returns <var>integer</var>: dec64</code></a></li>
 <li><a href="#dec64_coefficient"><code>dec64_coefficient(<var>number</var>:
     dec64) returns <var>coefficient</var>: int64</code></a></li>
+<li><a href="#dec64_dec"><code>dec64_dec(<var>decremend</var>:
+    dec64) returns <var>decremation</var>: int64</code></a></li>
 <li><a href="#dec64_divide"><code>dec64_divide(<var>dividend</var>: dec64,
     <var>divisor</var>: dec64)
     returns <var>quotient</var>: dec64</code></a></li>
@@ -117,6 +119,8 @@ th:after {
   returns <var>exponent</var>: int64</code></a></li>
 <li><a href="#dec64_floor"><code>dec64_floor(<var>number</var>: dec64) returns
   <var>integer</var>: dec64</code></a></li>
+<li><a href="#dec64_inc"><code>dec64_inc(<var>incremend</var>:
+    dec64) returns <var>incremation</var>: int64</code></a></li>
 <li><a href="#dec64_integer_divide"><code>dec64_integer_divide(<var>dividend</var>:
     dec64, <var>divisor</var>: dec64) returns
   <var>quotient</var>: dec64</code></a></li>
@@ -184,8 +188,10 @@ th:after {
 <p>These operations will produce a result of <code>DEC64_NULL</code>:</p>
 <pre>dec64_abs(<var>nan</var>)
 dec64_ceiling(<var>nan</var>)
+dec64_dec(<var>nan</var>)
 dec64_floor(<var>nan</var>)
 dec64_neg(<var>nan</var>)
+dec64_inc(<var>nan</var>)
 dec64_normal(<var>nan</var>)
 dec64_signum(<var>nan</var>)</pre>
 <p>These operations will produce a result of <code>DEC64_ZERO</code> for all
@@ -227,28 +233,12 @@ dec64_subtract(<var>nan</var>, <var>n</var>)</pre>
 <h3 id="dec64_abs">dec64_abs(<var>number</var>: dec64) returns
     <var>absolution</var>: dec64</h3>
 <p>The absolute value function removes the sign from a <var>number</var> value.</p>
-<table>
-  <tr>
-    <th>If <var>number</var> is</th>
-    <th>&nbsp;&nbsp;return</th>
-  </tr>
-  <tr>
-    <th>&nbsp;&nbsp;<var>nan</var></th>
-    <td><code>DEC64_NULL</code></td>
-  </tr>
-  <tr>
-    <th>&nbsp;&nbsp;zero</th>
-    <td><code>DEC64_ZERO</code></td>
-  </tr>
-  <tr>
-    <th>&nbsp;&nbsp;positive</th>
-    <td><var>number</var></td>
-  </tr>
-  <tr>
-    <th>&nbsp;&nbsp;negative</th>
-    <td><code>-</code><var>number</var></td>
-  </tr>
-</table>
+<blockquote>
+    <var>nan</var> → <code>DEC64_NULL</code><br>
+    zero → <code>DEC64_ZERO</code><br>
+    positive → <var>number</var><br>
+    negative → <code>-</code><var>number</var>
+</blockquote>
 <h3 id="dec64_add">dec64_add(<var>augend</var>: dec64,
     <var>addend</var>: dec64) returns <var>sum</var>:
     dec64</h3>
@@ -277,8 +267,10 @@ dec64_subtract(<var>nan</var>, <var>n</var>)</pre>
     <code>int64</code>.  </p>
 <pre>dec64_coefficient(DEC64_NULL)</pre>
 <p>returns <code>0</code>.</p>
+<h3 id="dec64_dec">dec64_dec(<var>decremend</var>: dec64) returns <var>decremation</var>: dec64</h3>
+<p>This function sbtracts <code>1</code>.</p>
 <h3 id="dec64_divide">dec64_divide(<var>dividend</var>: dec64,
-    <var>divisor</var>: dec64) returns <var>quotient</var>: dec64</h3>
+<var>divisor</var>: dec64) returns <var>quotient</var>: dec64</h3>
 <p>This function divides the <var>dividend</var> by the <var>divisor</var>.</p>
 <h3 id="dec64_exponent">dec64_exponent(<var>number</var>: dec64)
 returns <var>exponent</var>: int64</h3>
@@ -301,6 +293,8 @@ a <var>coefficient</var> and an <var>exponent</var>.</p>
     exponent will be greater than or equal to zero unless it is
     <code>DEC64_NULL</code>. Numbers with positive exponents will not be
     modified, even if the numbers are outside of the safe integer range.</p>
+<h3 id="dec64_inc">dec64_inc(<var>incremend</var>: dec64) returns <var>incremation</var>: dec64</h3>
+<p>This function adds <code>1</code>.</p>
 <h3 id="dec64_integer_divide">dec64_integer_divide(<var>dividend</var>:
     dec64, <var>divisor</var>: dec64) returns
     <var>quotient</var>: dec64</h3>
