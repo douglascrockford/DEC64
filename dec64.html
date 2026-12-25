@@ -7,7 +7,7 @@
 @import url(http://fonts.googleapis.com/css?family=Cousine:700);
 @import url(http://fonts.googleapis.com/css?family=Inika:400,700);
 body {
-    background-color: cornsilk;
+    background-color: linen;
     border-left: 1em solid indianred;
     font-family: 'Inika', serif;
     margin-left: 1em;
@@ -26,12 +26,8 @@ pre {
     padding-top: 0.25em;
 }
 
-table {
-	margin-top: -1em;
-}
-
 td {
-    background-color: navajowhite;
+    background-color: white;
     border: 2pt solid black;
     text-align: center;
 }
@@ -39,20 +35,11 @@ td {
 th {
     background-color: inherit;
     border: 0;
-	font-weight: lighter;
-	padding-left: 3pt;
-	padding-right: 3pt;
-	text-align: justify;
-	top: 1em;
-}
-
-/* This terrible hack instead of text_align: force */
-
-th:after {
-	content: "";
-	display: inline-block;
-	height: 0;
-	width: 100%;
+    font-weight: lighter;
+    padding-left: 3pt;
+    padding-right: 3pt;
+    text-align: justify;
+    text-align-last: justify;
 }
 
 .dec64, h1, h2 {
@@ -76,7 +63,7 @@ th:after {
     next generation of application programming languages.</p>
 <h1 id="representation">Representation</h1>
 <p><span class=dec64>DEC64</span> represents numbers as 64 bit values composed of 2 two&#8217;s complement components: a 56 bit <var>coefficient</var> and an 8 bit <var>exponent</var>. The <var>coefficient</var> is in the high order end, and the <var>exponent</var> is in the low order end. The <var>coefficient</var>&#8217;s decimal point is between bits 8 and 7.</p>
-<table cellspacing=1 cellpadding="0" width=100%><tbody>
+<table><tbody>
   <tr><th>63 8</th><th>7 0</th></tr>
   <tr>
     <td width=70%><em>coefficient</em></td>

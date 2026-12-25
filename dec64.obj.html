@@ -6,7 +6,7 @@
 @import url(http://fonts.googleapis.com/css?family=Cousine:700);
 @import url(http://fonts.googleapis.com/css?family=Inika:400,700);
 body {
-    background-color: cornsilk;
+    background-color: linen;
     border-left: 1em solid indianred;
     font-family: 'Inika', serif;
     margin-left: 1em;
@@ -64,7 +64,7 @@ table {
 }
 
 td {
-    background-color: navajowhite;
+    background-color: white;
     border: 2pt solid black;
     text-align: center;
 }
@@ -75,18 +75,8 @@ th {
     font-weight: lighter;
     padding-left: 3pt;
     padding-right: 3pt;
-    position: relative;
     text-align: justify;
-    top: 1em;
-}
-
-/* This terrible hack instead of text_align: force */
-
-th:after {
-    content: "";
-    display: inline-block;
-    height: 0;
-    width: 100%;
+    text-align-last: justify;
 }
 
 .dec64, h1, h2 {
@@ -360,7 +350,7 @@ returns <var>comparison</var>: dec64</h3>
     dec64</h3>
 <p>A <span class=dec64>DEC64</span> <var>number</var> is made up of two parts:
     a <var>coefficient</var> and an <var>exponent</var>. </p>
-<table cellspacing=1 cellpadding="0" width=100%><tbody>
+<table><tbody>
   <tr><th>63 8</th><th>7 0</th></tr>
   <tr>
     <td width=70%><em>coefficient</em></td>
