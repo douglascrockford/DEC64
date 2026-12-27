@@ -48,6 +48,8 @@
 ;   dec64_modulo(0, n)
 ;   dec64_multiply(0, n)
 ;   dec64_multiply(n, 0)
+;   dec64_multiply_divide(0, n, n)
+;   dec64_multiply_divide(n, 0, n)
 ;
 ; These operations produce a result of DEC64_NULL for all values of n
 ; except zero:
@@ -60,6 +62,10 @@
 ;   dec64_modulo(n, nan)
 ;   dec64_multiply(n, nan)
 ;   dec64_multiply(nan, n)
+;   dec64_multiply_divide(n, n, 0)
+;   dec64_multiply_divide(n, n, nan)
+;   dec64_multiply_divide(n, nan, n)
+;   dec64_multiply_divide(nan, n, n)
 ;
 ; These operations produce a result of normal nan for all values of n:
 ;
@@ -131,6 +137,10 @@
     global dec64_multiply [func];(multiplicand: dec64, multiplier: dec64)
 ;   returns product: dec64
 
+    global dec64_multiply_divide [func];(multiplicand: dec64, multiplier: dec64,
+;   divisor: dec64)
+;   returns quotient: dec64
+
     global dec64_neg [func];(number: dec64)
 ;   returns negation: dec64
 
@@ -150,8 +160,8 @@
 ;   returns difference: dec64
 
 
-; All of the public functions in this file accept up to two arguments,
-; which are passed in registers (x0, x1), returning a result in x0.
+; All of the public functions in this file accept up to three arguments,
+; which are passed in registers (x0, x1, x2), returning a result in x0.
 
 ; Registers x0 thru x15 may be clobbered.
 ; The other registers are not disturbed.
@@ -909,6 +919,105 @@ divide_two_odd
     sub     x11, x5, 1              ; decrease the exponent
     add     x0, x4, x4, lsl 2       ; x0 is coefficient * 5
     b       new
+
+; -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+
+dec64_multiply_divide;(multiplicand: dec64, multiplier: dec64, divisor: dec64)
+; returns quotient: dec64
+
+; Multiply two dec64 numbers together, and divide the product by a third. The
+; product is not packed, so there is only one rounding, and the product can be
+; too big or too small to be a dec64.
+
+; Clobbers x2 thru x13.
+
+    asr     x4, x0, 8               ; x4 is the multiplicand coefficient
+    sxtb    x5, w0                  ; x5 is the multiplicand exponent
+    asr     x6, x1, 8               ; x6 is the multiplier coefficient
+    sxtb    x7, w1                  ; x7 is the multiplier exponent
+    asr     x10, x2, 8              ; x10 is the divisor coefficient
+    sxtb    x12, w2                 ; x12 is the divisor exponent
+
+; If the multiplicand or the multiplier is nan, then the result is the same as
+; the result of multiply.
+
+    subs    xzr, x5, -128
+    b.eq    multiply_null
+    subs    xzr, x7, -128
+    b.eq    multiply_null
+    cbz     x4, return_zero
+    cbz     x6, return_zero
+    subs    xzr, x12, -128          ; is the divisor nan?
+    b.eq    return_null
+    cbz     x10, return_null        ; is the divisor zero?
+
+; The exponent of the result is the sum of the exponents of the multiplicand
+; and the multiplier, less the exponent of the divisor.
+
+    add     x11, x5, x7
+    sub     x11, x11, x12           ; x11 is the exponent
+    eor     x0, x4, x6
+    eor     x0, x0, x10             ; x0 is the sign of the result
+
+; Make the coefficients positive and multiply.
+
+    ands    xzr, x4, x4
+    cneg    x4, x4, mi              ; x4 is abs(multiplicand coefficient)
+    ands    xzr, x6, x6
+    cneg    x6, x6, mi              ; x6 is abs(multiplier coefficient)
+    mul     x8, x4, x6              ; x8 is the low part of the product
+    umulh   x9, x4, x6              ; x9 is the high part of the product
+    ands    xzr, x10, x10
+    cneg    x6, x10, mi             ; x6 is abs(divisor coefficient)
+
+; We want the quotient to be between 2**56 and 2**63, so that it always needs
+; rounding and never overflows. Count the leading zero bits to estimate the
+; number of digits to add. The number is negative if there are already too many.
+
+    clz     x4, x9
+    clz     x5, x8
+    ands    xzr, x9, x9             ; is the high part zero?
+    csel    x5, x5, xzr, eq
+    add     x4, x4, x5              ; x4 is leading zeros of product
+    clz     x5, x6                  ; x5 is leading zeros of divisor
+    sub     x4, x4, x5
+    sub     x4, x4, 3               ; x4 is the number of bits to add
+    mov     x10, 77
+    mul     x4, x4, x10
+    asr     x4, x4, 8               ; x4 is the number of digits to add
+    sub     x11, x11, x4            ; reduce the exponent
+    adr     x10, power              ; x10 is the address of the powers of 10
+    tbnz    x4, 63, multiply_divide_reduce
+
+; If the number of digits is more than 19, then it is necessary to scale the
+; product in two steps. The first step produces a product that fits in one word.
+
+    subs    x5, x4, 19              ; is the number of digits more than 19?
+    b.le    multiply_divide_inflate
+    ldr     x5, [x10, x5, lsl 3]    ; x5 is the first power of ten
+    mul     x8, x8, x5
+    mov     x4, 19                  ; the next multiply will be by 1e19
+
+multiply_divide_inflate
+
+; Scale up the product. It fits in two words.
+
+    ldr     x5, [x10, x4, lsl 3]    ; x5 is the power of ten
+    mul     x9, x9, x5
+    umulh   x4, x8, x5
+    mul     x8, x8, x5              ; x8 is the low half of the dividend
+    add     x9, x9, x4              ; x9 is the high half of the dividend
+    b       divide_big
+
+multiply_divide_reduce
+
+; The quotient would be too big. Scale up the divisor instead. It fits in one
+; word because the product is never more than 111 bits.
+
+    sub     x4, xzr, x4             ; x4 is the number of digits to remove
+    ldr     x5, [x10, x4, lsl 3]    ; x5 is the power of ten
+    mul     x6, x6, x5              ; x6 is the scaled divisor
+    b       divide_big
 
 ; -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
 
