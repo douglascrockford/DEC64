@@ -39,6 +39,8 @@ title   dec64.asm for x64.
 ;   dec64_modulo(0, n)
 ;   dec64_multiply(0, n)
 ;   dec64_multiply(n, 0)
+;   dec64_multiply_divide(0, n, n)
+;   dec64_multiply_divide(n, 0, n)
 ;
 ; These operations produce a result of nan for all values of n
 ; except zero:
@@ -51,6 +53,12 @@ title   dec64.asm for x64.
 ;   dec64_modulo(n, nan)
 ;   dec64_multiply(n, nan)
 ;   dec64_multiply(nan, n)
+;   dec64_multiply_add(n, nan, n)
+;   dec64_multiply_add(nan, n, n)
+;   dec64_multiply_divide(n, n, 0)
+;   dec64_multiply_divide(n, n, nan)
+;   dec64_multiply_divide(n, nan, n)
+;   dec64_multiply_divide(nan, n, n)
 ;
 ; These operations produce a result of nan for all values of n:
 ;
@@ -59,6 +67,7 @@ title   dec64.asm for x64.
 ;   dec64_divide(nan, n)
 ;   dec64_integer_divide(nan, n)
 ;   dec64_modulo(nan, n)
+;   dec64_multiply_add(n, n, nan)
 ;   dec64_round(nan, n)
 ;   dec64_subtract(n, nan)
 ;   dec64_subtract(nan, n)
@@ -147,6 +156,14 @@ public dec64_modulo;(dividend: dec64, divisor: dec64)
 public dec64_multiply;(multiplicand: dec64, multiplier: dec64)
 ;   returns product: dec64
 
+public dec64_multiply_add;(multiplicand: dec64, multiplier: dec64,
+;   addend: dec64)
+;   returns sum: dec64
+
+public dec64_multiply_divide;(multiplicand: dec64, multiplier: dec64,
+;   divisor: dec64)
+;   returns quotient: dec64
+
 public dec64_neg;(number: dec64)
 ;   returns negation: dec64
 
@@ -193,17 +210,19 @@ r2_h    equ dh
 r0_w    equ ax
 r1_w    equ cx
 
-; All of the public functions in this file accept up to two arguments, which
-; are passed in registers (either r1, r2 or r7, r6), returning a result in r0.
+; All of the public functions in this file accept up to three arguments, which
+; are passed in registers (either r1, r2, r8 or r7, r6, r2), returning a result
+; in r0.
 
 ; Registers r1, r2, r8, r9, r10, and r11 are clobbered. Register r0 is the
 ; return value. The other registers are not disturbed.
 
 ; There is painfully inadequate standardization around x64 calling conventions.
-; On Win64, the first two arguments are passed in r1 and r2. On Unix, the first
-; two arguments are passed in r7 and r6. We try to hide this behind macros. The
-; two systems also have different conventions about which registers may be
-; clobbered and which must be preserved. This code lives in the intersection.
+; On Win64, the first three arguments are passed in r1, r2, and r8. On Unix, the
+; first three arguments are passed in r7, r6, and r2. We try to hide this behind
+; macros. The two systems also have different conventions about which registers
+; may be clobbered and which must be preserved. This code lives in the
+; intersection.
 
 UNIX    equ 0                   ; calling convention: 0 for Windows, 1 for Unix
 
@@ -215,6 +234,14 @@ function_with_one_parameter macro
 
 function_with_two_parameters macro
     if UNIX
+    mov     r1, r7              ;; UNIX
+    mov     r2, r6              ;; UNIX
+    endif
+    endm
+
+function_with_three_parameters macro
+    if UNIX
+    mov     r8, r2              ;; UNIX
     mov     r1, r7              ;; UNIX
     mov     r2, r6              ;; UNIX
     endif
@@ -944,7 +971,9 @@ dec64_multiply: function_with_two_parameters
     imul    r2                      ; r2:r0 is r1 * r2
     jno     pack                    ; if product fits in 64 bits, start packing
 
-; There was overflow.
+multiply_reduce:
+
+; There was overflow. multiply_add also comes here, with as many as 121 bits.
 
 ; Make the 110 bit coefficient in r2:r0Er8 all fit. Estimate the number of
 ; digits of excess, and increase the exponent by that many digits.
@@ -963,6 +992,250 @@ dec64_multiply: function_with_two_parameters
     mov     r9, power
     idiv    qword ptr [r9][r1*8]    ; divide by the power of ten
     jmp     pack
+
+    pad; -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+
+dec64_multiply_add: function_with_three_parameters
+;(multiplicand: dec64, multiplier: dec64, addend: dec64)
+; returns sum: dec64
+
+; Multiply two dec64 numbers together, and add a third to the product. The
+; product is not packed, so there is only one rounding, and the product can be
+; too big or too small to be a dec64.
+
+; If the three exponents are all zero, then we can take the fast path. We can
+; simply multiply and add, and check for overflow.
+
+    mov     r0, r1
+    or      r0, r2
+    or      r0, r8                  ; r0_b is the three exponents or'd together
+    test    r0_b, r0_b
+    jnz     multiply_add_slow       ; if any exponent is not zero, slow path
+    mov     r0, r2
+    sar     r0, 8                   ; r0 is the multiplier coefficient
+    imul    r0, r1                  ; r0 is the shifted product
+    jo      multiply_add_slow
+    add     r0, r8                  ; add the shifted coefficients together
+    jo      multiply_add_slow
+    ret                             ; no need to pack
+    pad
+
+multiply_add_slow:
+
+    cmp     r8_b, 128               ; is the addend nan?
+    je      return_null
+    cmp     r1_b, 128               ; is the multiplicand nan?
+    je      multiply_add_nan
+    cmp     r2_b, 128               ; is the multiplier nan?
+    je      multiply_add_nan
+    mov     r0, r1                  ; r0 is the multiplicand
+    mov     r10, r2                 ; r10 is the multiplier
+    sar     r0, 8                   ; r0 is the multiplicand coefficient
+    jz      multiply_add_zero
+    sar     r10, 8                  ; r10 is the multiplier coefficient
+    jz      multiply_add_zero
+    movsx   r9, r1_b                ; r9 is the multiplicand exponent
+    movsx   r11, r2_b               ; r11 is the multiplier exponent
+    add     r9, r11                 ; r9 is the product exponent
+    imul    r10                     ; r2:r0 is the product
+    movsx   r1, r8_b                ; r1 is the addend exponent
+    sar     r8, 8                   ; r8 is the addend coefficient
+    jz      multiply_add_product
+
+; Put the number with the larger exponent in r2:r0, with its exponent in r8. Put
+; the other number on the stack. r1 gets the difference of the exponents.
+
+    cmp     r9, r1                  ; compare the exponents
+    jl      multiply_add_swap
+    mov     r10, r8
+    sar     r10, 63                 ; r10 is the sign extension of the addend
+    push    r10
+    push    r8
+    mov     r8, r9                  ; r8 is the product exponent
+    sub     r9, r1
+    mov     r1, r9                  ; r1 is the exponent difference
+    jmp     multiply_add_measure
+    pad
+
+multiply_add_swap:
+
+    push    r2
+    push    r0
+    mov     r0, r8                  ; r0 is the addend coefficient
+    mov     r8, r1                  ; r8 is the addend exponent
+    sub     r1, r9                  ; r1 is the exponent difference
+    cqo                             ; sign extend r0 into r2
+    pad
+
+multiply_add_measure:
+
+; The exponents must be made to match. We can decrease the first exponent if we
+; multiply the first number by a power of ten. Keep it less than 2**120. Find
+; its most significant bit to get the number of digits that can be added.
+
+    mov     r9, r2
+    sar     r9, 63                  ; r9 is -1 if negative, or 0 if positive
+    mov     r11, r0
+    xor     r11, r9
+    or      r11, 1                  ; there must be a bit for bsr to find
+    bsr     r10, r11                ; r10 is the position in the low part
+    mov     r11, r2
+    xor     r11, r9                 ; is the high part significant?
+    jz      multiply_add_digits
+    bsr     r10, r11
+    add     r10, 64                 ; r10 is the position in the high part
+    pad
+
+multiply_add_digits:
+
+    mov     r11, 119
+    sub     r11, r10                ; r11 is the number of bits available
+    imul    r11, 77                 ; multiply by 77/256 to convert bits|digits
+    shr     r11, 8                  ; r11 is the number of digits available
+    cmp     r1, r11                 ; is there enough room?
+    jg      multiply_add_shrink
+    pad
+
+multiply_add_grow:
+
+; Scale up the first number by r1 digits. If there are more than 19, then we
+; have to scale in two steps. The first step fits in one register.
+
+    sub     r8, r1                  ; decrease the exponent
+    mov     r10, power
+    cmp     r1, 19
+    jle     multiply_add_scale
+    imul    r0, qword ptr [r10][r1*8-152] ; multiply by the excess power
+    cqo                             ; sign extend r0 into r2
+    mov     r1, 19
+    pad
+
+multiply_add_scale:
+
+    mov     r10, [r10][r1*8]        ; r10 is the power of ten
+    mov     r9, r2                  ; r9 is the high part
+    imul    r9, r10                 ; r9 is the high part * power of ten
+    mul     r10                     ; r2:r0 is the low part * power of ten
+    add     r2, r9                  ; r2:r0 is the scaled first number
+
+; The exponents are now equal, so the numbers may be added.
+
+    pop     r9                      ; r9 is the low part of the second number
+    pop     r10                     ; r10 is the high part of the second number
+    add     r0, r9
+    adc     r2, r10                 ; r2:r0 is the sum
+    pad
+
+multiply_add_pack:
+
+; If the sum fits in one register, pack it. Otherwise, reduce it as multiply
+; does.
+
+    mov     r9, r0
+    sar     r9, 63                  ; r9 is the sign extension of the low part
+    cmp     r9, r2
+    je      pack
+    jmp     multiply_reduce
+    pad
+
+multiply_add_product:
+
+; The addend is zero, so the sum is the product.
+
+    mov     r8, r9                  ; r8 is the product exponent
+    jmp     multiply_add_pack
+    pad
+
+multiply_add_shrink:
+
+; There is not enough room to make the exponents match, so we must also scale
+; down the second number, which loses digits. The first number is so much larger
+; that the lost digits can only matter to the rounding.
+
+    mov     r9, r1
+    sub     r9, r11                 ; r9 is the number of digits to remove
+    mov     r10, r0
+    mov     r11, r2                 ; r11:r10 is the first number
+    pop     r0
+    pop     r2                      ; r2:r0 is the second number
+    push    r8                      ; save the exponent
+
+; If the second number needs two registers, then remove at least 15 digits so
+; that it fits in one.
+
+    mov     r8, r0
+    sar     r8, 63                  ; r8 is the sign extension of the low part
+    cmp     r8, r2                  ; does it fit?
+    je      multiply_add_remove
+    mov     r8, 15
+    cmp     r9, r8
+    cmovl   r9, r8
+    pad
+
+multiply_add_remove:
+
+    sub     r1, r9                  ; r1 is the number of digits to scale
+    push    r1                      ; save the number of digits to scale
+    cmp     r9, 18                  ; 1e18 is the largest power in an int64
+    jg      multiply_add_tiny
+    mov     r8, power
+    idiv    qword ptr [r8][r9*8]    ; r0 is the quotient, r2 is the remainder
+    jmp     multiply_add_adjust
+    pad
+
+multiply_add_tiny:
+
+; The second number is too small to add, but it can still matter to the
+; rounding.
+
+    or      r2, 1                   ; r2 has the sign of the second number
+    xor     r0, r0                  ; r0 is zero
+    pad
+
+multiply_add_adjust:
+
+; If digits were lost and the second number has the other sign, then the
+; quotient is too close to zero. Move it one unit away from zero so that pack
+; rounds the sum correctly.
+
+    mov     r1, r11
+    sar     r1, 63                  ; r1 is -1 or 0
+    or      r1, 1                   ; r1 is the sign of the first number
+    imul    r2, r1                  ; r2 is negative if the remainder opposes
+    sar     r2, 63                  ; r2 is -1 or 0
+    and     r2, r1                  ; r2 is the adjustment
+    sub     r0, r2                  ; adjust the quotient
+    cqo                             ; sign extend r0 into r2
+    pop     r1                      ; r1 is the number of digits to scale
+    pop     r8                      ; r8 is the exponent
+    push    r2
+    push    r0
+    mov     r0, r10
+    mov     r2, r11                 ; r2:r0 is the first number
+    jmp     multiply_add_grow
+    pad
+
+multiply_add_nan:
+
+; The multiplicand or the multiplier is nan. The result is nan unless the other
+; one is zero.
+
+    cmp     r1_b, 128               ; is the multiplicand nan?
+    cmovne  r2, r1                  ; r2 is the other one
+    cmp     r2_b, 128               ; are they both nan?
+    je      return_null
+    sar     r2, 8                   ; is the other one zero?
+    jnz     return_null
+    pad
+
+multiply_add_zero:
+
+; The product is zero, so the sum is the addend.
+
+    mov     r0, r8                  ; r0 is the addend
+    sar     r8, 8                   ; r8 is the addend coefficient
+    cmovz   r0, r8                  ; if coefficient is zero, result is zero
+    ret
 
     pad; -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
 
@@ -1110,6 +1383,123 @@ divide_half:
     movzx   r1, r1_b                ; zero out r1 except lowest 8 bits
     or      r0, r1                  ; mix in the exponent
     ret
+
+    pad; -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+
+dec64_multiply_divide: function_with_three_parameters
+;(multiplicand: dec64, multiplier: dec64, divisor: dec64)
+; returns quotient: dec64
+
+; Multiply two dec64 numbers together, and divide the product by a third. The
+; product is not packed, so there is only one rounding, and the product can be
+; too big or too small to be a dec64.
+
+    cmp     r1_b, 128               ; is the multiplicand nan?
+    je      multiply_divide_nan
+    cmp     r2_b, 128               ; is the multiplier nan?
+    je      multiply_divide_nan
+    mov     r10, r1                 ; r10 is the multiplicand
+    mov     r11, r2                 ; r11 is the multiplier
+    sar     r10, 8                  ; r10 is the multiplicand coefficient
+    jz      return_zero
+    sar     r11, 8                  ; r11 is the multiplier coefficient
+    jz      return_zero
+    cmp     r8_b, 128               ; is the divisor nan?
+    je      return_null
+    mov     r9, r8                  ; r9 is the divisor
+    sar     r9, 8                   ; r9 is the divisor coefficient
+    jz      return_null
+
+; The exponent of the result is the sum of the exponents of the multiplicand
+; and the multiplier, less the exponent of the divisor.
+
+    movsx   r0, r8_b                ; r0 is the divisor exponent
+    movsx   r8, r1_b                ; r8 is the multiplicand exponent
+    sub     r8, r0
+    movsx   r0, r2_b                ; r0 is the multiplier exponent
+    add     r8, r0                  ; r8 is the exponent
+
+; We want the quotient to be between 2**55 and 2**63, so that it always needs
+; rounding and never overflows. Find the position of the most significant bit
+; of each coefficient to estimate the size of the quotient.
+
+    mov     r0, r10
+    neg     r0
+    cmovs   r0, r10                 ; r0 is abs of multiplicand coefficient
+    bsr     r2, r0                  ; r2 is multiplicand most significant bit
+    mov     r0, r11
+    neg     r0
+    cmovs   r0, r11                 ; r0 is abs of multiplier coefficient
+    bsr     r0, r0                  ; r0 is the multiplier most significant bit
+    add     r2, r0                  ; r2 is the size of the product
+    mov     r0, r9
+    neg     r0
+    cmovs   r0, r9                  ; r0 is abs of divisor coefficient
+    bsr     r1, r0                  ; r1 is the divisor most significant bit
+    add     r1, 60                  ; we want approx 60 bits in raw quotient
+    sub     r1, r2                  ; r1 is the number of bits to add
+    imul    r1, 77                  ; multiply by 77/256 to convert bits|digits
+    sar     r1, 8                   ; r1 is the number of digits to add
+    sub     r8, r1                  ; reduce the exponent
+    test    r1, r1                  ; is the product already too big?
+    js      multiply_divide_reduce
+    cmp     r1, 18                  ; 1e18 is the largest power in an int64
+    jg      multiply_divide_prescale
+
+; Scale up the product by the power of ten. It fits in 128 bits.
+
+    mov     r0, r10                 ; r0 is the multiplicand coefficient
+    imul    r11                     ; r2:r0 is the product
+    mov     r10, power
+    mov     r10, [r10][r1*8]        ; r10 is the power of ten
+    mov     r1, r2                  ; r1 is the high part of the product
+    imul    r1, r10                 ; r1 is the high part * power of ten
+    mul     r10                     ; r2:r0 is the low part * power of ten
+    add     r2, r1                  ; r2:r0 is the scaled product
+    idiv    r9                      ; r0 is the quotient
+    jmp     pack
+    pad
+
+multiply_divide_prescale:
+
+; If the number of digits is larger than 18, then we have to scale in two steps.
+; The product is so small that the first step fits in one register.
+
+    imul    r10, r11                ; r10 is the product
+    mov     r2, power
+    imul    r10, qword ptr [r2][r1*8-144] ; multiply by the excess power
+    mov     r0, 1000000000000000000 ; r0 is 1e18
+    imul    r10                     ; r2:r0 is the scaled product
+    idiv    r9                      ; r0 is the quotient
+    jmp     pack
+    pad
+
+multiply_divide_reduce:
+
+; The quotient would be too big. Scale up the divisor instead. It fits in 64
+; bits because the product is never more than 111 bits.
+
+    neg     r1                      ; r1 is the number of digits to remove
+    mov     r2, power
+    imul    r9, qword ptr [r2][r1*8] ; multiply the divisor by a power of ten
+    mov     r0, r10                 ; r0 is the multiplicand coefficient
+    imul    r11                     ; r2:r0 is the product
+    idiv    r9                      ; r0 is the quotient
+    jmp     pack
+    pad
+
+multiply_divide_nan:
+
+; The multiplicand or the multiplier is nan. The result is nan unless the other
+; one is zero.
+
+    cmp     r1_b, 128               ; is the multiplicand nan?
+    cmovne  r2, r1                  ; r2 is the other one
+    cmp     r2_b, 128               ; are they both nan?
+    je      return_null
+    sar     r2, 8                   ; is the other one zero?
+    jz      return_zero
+    jmp     return_null
 
     pad; -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
 

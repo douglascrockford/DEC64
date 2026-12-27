@@ -134,6 +134,12 @@ th {
 <li><a href="#dec64_multiply"><code>dec64_multiply(<var>multiplicand</var>:
     dec64, <var>multiplier</var>: dec64) returns
   <var>product</var>: dec64</code></a></li>
+<li><a href="#dec64_multiply_add"><code>dec64_multiply_add(<var>multiplicand</var>: dec64,
+    <var>multiplier</var>: dec64, <var>addend</var>: dec64) returns
+  <var>sum</var>: dec64</code></a></li>
+<li><a href="#dec64_multiply_divide"><code>dec64_multiply_divide(<var>multiplicand</var>: dec64,
+    <var>multiplier</var>: dec64, <var>divisor</var>: dec64) returns
+  <var>quotient</var>: dec64</code></a></li>
 <li><a href="#dec64_neg"><code>dec64_neg(<var>number</var>: dec64)
   returns <var>negation</var>: dec64</code></a></li>
 <li><a href="#dec64_new"><code>dec64_new(<var>coefficient</var>: int64,
@@ -190,7 +196,9 @@ dec64_signum(<var>nan</var>)</pre>
 dec64_integer_divide(0, <var>n</var>)
 dec64_modulo(0, <var>n</var>)
 dec64_multiply(0, <var>n</var>)
-dec64_multiply(<var>n</var>, 0)</pre>
+dec64_multiply(<var>n</var>, 0)
+dec64_multiply_divide(0, <var>n</var>, <var>n</var>)
+dec64_multiply_divide(<var>n</var>, 0, <var>n</var>)</pre>
 <p>These operations will produce a result of <code>DEC64_NULL</code> for all
     values of <var>n</var> except <code>0</code>:</p>
 <pre>dec64_divide(<var>n</var>, 0)
@@ -200,7 +208,13 @@ dec64_integer_divide(<var>n</var>, <var>nan</var>)
 dec64_modulo(<var>n</var>, 0)
 dec64_modulo(<var>n</var>, <var>nan</var>)
 dec64_multiply(<var>n</var>, <var>nan</var>)
-dec64_multiply(<var>nan</var>, <var>n</var>)</pre>
+dec64_multiply(<var>nan</var>, <var>n</var>)
+dec64_multiply_add(<var>n</var>, <var>nan</var>, <var>n</var>)
+dec64_multiply_add(<var>nan</var>, <var>n</var>, <var>n</var>)
+dec64_multiply_divide(<var>n</var>, <var>n</var>, 0)
+dec64_multiply_divide(<var>n</var>, <var>n</var>, <var>nan</var>)
+dec64_multiply_divide(<var>n</var>, <var>nan</var>, <var>n</var>)
+dec64_multiply_divide(<var>nan</var>, <var>n</var>, <var>n</var>)</pre>
 <p>These operations will produce a result of <code>DEC64_NULL</code> for all
     values of <var>n</var>:</p>
 <pre>dec64_add(<var>n</var>, <var>nan</var>)
@@ -208,6 +222,7 @@ dec64_add(<var>nan</var>, <var>n</var>)
 dec64_divide(<var>nan</var>, <var>n</var>)
 dec64_integer_divide(<var>nan</var>, <var>n</var>)
 dec64_modulo(<var>nan</var>, <var>n</var>)
+dec64_multiply_add(<var>n</var>, <var>n</var>, <var>nan</var>)
 dec64_round(<var>nan</var>, <var>n</var>)
 dec64_subtract(<var>n</var>, <var>nan</var>)
 dec64_subtract(<var>nan</var>, <var>n</var>)</pre>
@@ -342,6 +357,20 @@ returns <var>comparison</var>: dec64</h3>
     dec64, <var>multiplier</var>: dec64) returns
     <var>product</var>: dec64</h3>
 <p>Multiply two numbers.</p>
+<h3 id="dec64_multiply_add">dec64_multiply_add(<var>multiplicand</var>: dec64,
+    <var>multiplier</var>: dec64, <var>addend</var>: dec64) returns
+    <var>sum</var>: dec64</h3>
+<p>Multiply two numbers, and add a third to the product. It is like</p>
+<pre>dec64_add(dec64_multiply(<var>multiplicand</var>, <var>multiplier</var>), <var>addend</var>)</pre>
+<p>but the product is not rounded, so it is faster and can be more accurate.
+    The product can also be too big or too small to be represented.</p>
+<h3 id="dec64_multiply_divide">dec64_multiply_divide(<var>multiplicand</var>: dec64,
+    <var>multiplier</var>: dec64, <var>divisor</var>: dec64) returns
+    <var>quotient</var>: dec64</h3>
+<p>Multiply two numbers, and divide the product by a third. It is like</p>
+<pre>dec64_divide(dec64_multiply(<var>multiplicand</var>, <var>multiplier</var>), <var>divisor</var>)</pre>
+<p>but the product is not rounded, so it is faster and can be more accurate.
+    The product can also be too big or too small to be represented.</p>
 <h3 id="dec64_neg">dec64_neg(<var>number</var>: dec64) returns
     <var>negation</var>: dec64</h3>
 <p>Negate a <var>number</var>.</p>
