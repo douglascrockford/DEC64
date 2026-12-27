@@ -476,6 +476,27 @@ static void test_multiply(
     );
 }
 
+static void test_multiply_add(
+    dec64 first,
+    dec64 second,
+    dec64 third,
+    dec64 expected,
+    char* comment
+) {
+    dec64 actual = dec64_multiply_add(first, second, third);
+    judge_ternary(
+        first,
+        second,
+        third,
+        expected,
+        actual,
+        "multiply_add",
+        "*",
+        "+",
+        comment
+    );
+}
+
 static void test_multiply_divide(
     dec64 first,
     dec64 second,
@@ -1437,6 +1458,38 @@ static void test_all_multiply() {
     test_multiply(dec64_new(-189812532LL, 0), dec64_new(189812532LL, 0), dec64_new(-3602879730425102LL, 1), "-189812532 * 189812532");
 }
 
+static void test_all_multiply_add() {
+    test_multiply_add(zero, nan, three, three, "0 * nan + 3");
+    test_multiply_add(nonnan, zip, zip, zero, "nonnan * zip + zip");
+    test_multiply_add(zero, zero, nonnan, nan, "0 * 0 + nonnan");
+    test_multiply_add(nan, nonnan, one, nan, "nan * nonnan + 1");
+    test_multiply_add(nan, one, one, nan, "nan * 1 + 1");
+    test_multiply_add(one, nonnan, one, nan, "1 * nonnan + 1");
+    test_multiply_add(one, one, nan, nan, "1 * 1 + nan");
+    test_multiply_add(two, three, four, ten, "2 * 3 + 4");
+    test_multiply_add(two, three, zip, six, "2 * 3 + zip");
+    test_multiply_add(two, negative_three, six, zero, "2 * -3 + 6");
+    test_multiply_add(half, half, cent, dec64_new(26, -2), "0.5 * 0.5 + 0.01");
+    test_multiply_add(half, negative_one, dec64_new(1, 2), dec64_new(995, -1), "0.5 * -1 + 1e2");
+    test_multiply_add(maxint, one, one, maxint_plus, "maxint * 1 + 1");
+    test_multiply_add(negative_maxint, negative_one, negative_one, maxint, "-maxint * -1 + -1");
+/* The product is not rounded. */
+    test_multiply_add(maxint, maxint, dec64_new(-12980742146337068, 17), dec64_new(35075030044377089, 0), "maxint * maxint + -12980742146337068e17");
+    test_multiply_add(negative_maxint, maxint, dec64_new(12980742146337069, 17), dec64_new(28896172936658944, 0), "-maxint * maxint + 12980742146337069e17");
+    test_multiply_add(five, dec64_new(14411518807585587, 0), one, dec64_new(7205759403792794, 1), "5 * 14411518807585587 + 1");
+    test_multiply_add(five, dec64_new(14411518807585587, 0), negative_one, dec64_new(7205759403792793, 1), "5 * 14411518807585587 + -1");
+/* The exponents are too different to be made equal. */
+    test_multiply_add(five, dec64_new(14411518807585587, 0), minnum, dec64_new(7205759403792794, 1), "5 * 14411518807585587 + minnum");
+    test_multiply_add(five, dec64_new(14411518807585587, 0), negative_minnum, dec64_new(7205759403792793, 1), "5 * 14411518807585587 + -minnum");
+    test_multiply_add(dec64_new(-5, 0), dec64_new(14411518807585587, 0), minnum, dec64_new(-7205759403792793, 1), "-5 * 14411518807585587 + minnum");
+    test_multiply_add(maxint, negative_maxint, dec64_new(1, 49), dec64_new(9999999999999999, 33), "maxint * -maxint + 1e49");
+    test_multiply_add(maxint, negative_maxint, googol, googol, "maxint * -maxint + googol");
+/* The product can be too big or too small to be a dec64. */
+    test_multiply_add(two, maxnum, negative_maxnum, dec64_new(36028797018963966, 127), "2 * maxnum + -maxnum");
+    test_multiply_add(maxnum, maxnum, negative_maxnum, nan, "maxnum * maxnum + -maxnum");
+    test_multiply_add(minnum, minnum, minnum, minnum, "minnum * minnum + minnum");
+}
+
 static void test_all_multiply_divide() {
     test_multiply_divide(zero, nan, nan, zero, "0 * nan / nan");
     test_multiply_divide(nonnan, zip, zero, zero, "nonnan * zip / 0");
@@ -1846,6 +1899,7 @@ static int do_tests(int level_of_detail) {
     test_all_modulo();
     test_all_multiply();
     test_all_multiply_wide();
+    test_all_multiply_add();
     test_all_multiply_divide();
     test_all_neg();
     test_all_new();

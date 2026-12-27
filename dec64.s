@@ -62,6 +62,8 @@
 ;   dec64_modulo(n, nan)
 ;   dec64_multiply(n, nan)
 ;   dec64_multiply(nan, n)
+;   dec64_multiply_add(n, nan, n)
+;   dec64_multiply_add(nan, n, n)
 ;   dec64_multiply_divide(n, n, 0)
 ;   dec64_multiply_divide(n, n, nan)
 ;   dec64_multiply_divide(n, nan, n)
@@ -74,6 +76,7 @@
 ;   dec64_divide(nan, n)
 ;   dec64_integer_divide(nan, n)
 ;   dec64_modulo(nan, n)
+;   dec64_multiply_add(n, n, nan)
 ;   dec64_round(nan, n)
 ;   dec64_subtract(n, nan)
 ;   dec64_subtract(nan, n)
@@ -136,6 +139,10 @@
 
     global dec64_multiply [func];(multiplicand: dec64, multiplier: dec64)
 ;   returns product: dec64
+
+    global dec64_multiply_add [func];(multiplicand: dec64, multiplier: dec64,
+;   addend: dec64)
+;   returns sum: dec64
 
     global dec64_multiply_divide [func];(multiplicand: dec64, multiplier: dec64,
 ;   divisor: dec64)
@@ -713,6 +720,211 @@ multiply_null
     cbz     x4, return_zero
     cbz     x6, return_zero
     b       return_null
+
+; -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+
+dec64_multiply_add;(multiplicand: dec64, multiplier: dec64, addend: dec64)
+; returns sum: dec64
+
+; Multiply two dec64 numbers together, and add a third to the product. The
+; product is not packed, so there is only one rounding, and the product can be
+; too big or too small to be a dec64.
+
+; If the three exponents are all zero, multiply and add directly and check for
+; overflow.
+
+; Clobbers x1 thru x15.
+
+    orr     x5, x0, x1
+    orr     x5, x5, x2
+    ands    xzr, x5, 255
+    b.ne    multiply_add_begin
+    asr     x6, x1, 8               ; x6 is the multiplier coefficient
+    mul     x8, x0, x6              ; x8 is the shifted product
+    smulh   x9, x0, x6              ; x9 is the high part of the product
+    subs    xzr, x9, x8, asr 63     ; did the product fit in 56 bits?
+    b.ne    multiply_add_begin
+    adds    x8, x8, x2              ; add the shifted coefficients together
+    b.vs    multiply_add_begin
+    mov     x0, x8
+    ret
+
+multiply_add_begin
+
+    asr     x4, x0, 8               ; x4 is the multiplicand coefficient
+    sxtb    x5, w0                  ; x5 is the multiplicand exponent
+    asr     x6, x1, 8               ; x6 is the multiplier coefficient
+    sxtb    x7, w1                  ; x7 is the multiplier exponent
+    asr     x10, x2, 8              ; x10 is the addend coefficient
+    sxtb    x12, w2                 ; x12 is the addend exponent
+    subs    xzr, x12, -128          ; is the addend nan?
+    b.eq    return_null
+    subs    xzr, x5, -128           ; is the multiplicand nan?
+    b.eq    multiply_add_nan
+    subs    xzr, x7, -128           ; is the multiplier nan?
+    b.eq    multiply_add_nan
+    cbz     x4, multiply_add_zero
+    cbz     x6, multiply_add_zero
+
+; Multiply. The product is (x9, x8). Its sign is in x0 and its exponent is x11.
+
+    eor     x0, x4, x6              ; x0 is the sign of the product
+    ands    xzr, x4, x4
+    cneg    x4, x4, mi              ; x4 is abs(multiplicand coefficient)
+    ands    xzr, x6, x6
+    cneg    x6, x6, mi              ; x6 is abs(multiplier coefficient)
+    add     x11, x5, x7             ; x11 is the exponent of the product
+    mul     x8, x4, x6              ; x8 is the low part of the product
+    umulh   x9, x4, x6              ; x9 is the high part of the product
+    cbz     x10, multiply_size      ; if the addend is zero, that is all
+
+; The addend is (x7, x6). Its sign is in x1 and its exponent is x12.
+
+    mov     x1, x10                 ; x1 is the sign of the addend
+    ands    xzr, x10, x10
+    cneg    x6, x10, mi             ; x6 is the low part of the addend
+    mov     x7, xzr                 ; x7 is the high part of the addend
+    mov     x15, xzr                ; x15 is the lost digits
+    subs    x10, x11, x12           ; x10 is the exponent difference
+    b.eq    multiply_add_ready
+    b.gt    multiply_add_grow
+
+; Swap them so that the first number has the larger exponent.
+
+    sub     x10, xzr, x10
+    mov     x13, x0
+    mov     x0, x1
+    mov     x1, x13
+    mov     x13, x8
+    mov     x8, x6
+    mov     x6, x13
+    mov     x7, x9
+    mov     x9, xzr
+    mov     x11, x12
+
+multiply_add_grow
+
+; The exponents must be made equal before we can add. We can decrease the first
+; exponent if we multiply the first number by a power of ten. Keep it less than
+; 2**124. Count the leading zero bits to get the number of digits that can be
+; added.
+
+    clz     x4, x9
+    clz     x5, x8
+    ands    xzr, x9, x9             ; is the high part zero?
+    csel    x5, x5, xzr, eq
+    add     x4, x4, x5              ; x4 is the number of leading zeros
+    sub     x4, x4, 4               ; x4 is the number of bits available
+    mov     x5, 77
+    mul     x4, x4, x5
+    lsr     x4, x4, 8               ; x4 is the number of digits available
+    subs    xzr, x4, x10
+    csel    x4, x4, x10, lt         ; x4 is the number of digits to scale
+    sub     x11, x11, x4            ; decrease the exponent
+    sub     x10, x10, x4            ; x10 is the remaining difference
+    adr     x13, power              ; x13 is the address of the powers of 10
+
+; If there are more than 19 digits, do it in two steps. The first step produces
+; a product that fits in one word.
+
+    subs    x5, x4, 19
+    b.le    multiply_add_scale
+    ldr     x5, [x13, x5, lsl 3]    ; x5 is the first power of ten
+    mul     x8, x8, x5
+    mov     x4, 19                  ; the next multiply will be by 1e19
+
+multiply_add_scale
+
+    ldr     x5, [x13, x4, lsl 3]    ; x5 is the power of ten
+    mul     x9, x9, x5
+    umulh   x4, x8, x5
+    mul     x8, x8, x5              ; x8 is the low part
+    add     x9, x9, x4              ; x9 is the high part
+    cbz     x10, multiply_add_ready ; are the exponents equal?
+
+; There was not enough room to make the exponents equal, so we must also scale
+; down the second number, which loses digits. The first number is so much larger
+; that the lost digits can only matter to the rounding. The second number
+; never has more than 34 digits.
+
+    mov     x4, 36
+    subs    xzr, x10, x4
+    csel    x10, x10, x4, lt        ; x10 is the number of digits to remove
+
+multiply_add_shrink
+
+; Remove up to 9 digits at a time. The power of ten fits in 32 bits, so this can
+; be a long division with 32 bit digits.
+
+    mov     x4, 9
+    subs    xzr, x10, x4
+    csel    x4, x10, x4, lt         ; x4 is the number of digits to remove now
+    sub     x10, x10, x4
+    ldr     x5, [x13, x4, lsl 3]    ; x5 is the power of ten
+    udiv    x3, x7, x5
+    msub    x2, x3, x5, x7          ; x2 is the remainder
+    mov     x7, x3                  ; x7 is the high part of the quotient
+    lsr     x3, x6, 32
+    orr     x3, x3, x2, lsl 32
+    udiv    x4, x3, x5              ; x4 is the middle digit of the quotient
+    msub    x2, x4, x5, x3
+    mov     w3, w6
+    orr     x3, x3, x2, lsl 32
+    udiv    x6, x3, x5              ; x6 is the low digit of the quotient
+    msub    x2, x6, x5, x3
+    orr     x6, x6, x4, lsl 32      ; x6 is the low part of the quotient
+    orr     x15, x15, x2            ; mix in the lost digits
+    cbnz    x10, multiply_add_shrink
+
+multiply_add_ready
+
+; The exponents are equal. If the signs are the same, then add.
+
+    eor     x4, x0, x1
+    tbnz    x4, 63, multiply_add_subtract
+    adds    x8, x8, x6
+    adc     x9, x9, x7
+    b       multiply_size
+
+multiply_add_subtract
+
+; The signs are different, so subtract. If digits were lost, then the second
+; number is too small. Subtract one more so that new rounds the sum correctly.
+
+    ands    xzr, x15, x15
+    cset    x15, ne                 ; x15 is 1 if any digits were lost
+    subs    x8, x8, x6
+    sbc     x9, x9, x7
+    subs    x8, x8, x15
+    sbc     x9, x9, xzr
+    tbz     x9, 63, multiply_size
+
+; The second number was larger. Negate the difference and use the other sign.
+
+    subs    x8, xzr, x8
+    sbc     x9, xzr, x9
+    mov     x0, x1
+    b       multiply_size
+
+multiply_add_nan
+
+; The multiplicand or the multiplier is nan. The result is nan unless the other
+; one is zero.
+
+    subs    xzr, x5, -128           ; is the multiplicand nan?
+    csel    x4, x6, x4, eq          ; x4 is the other coefficient
+    csel    x5, x7, x5, eq          ; x5 is the other exponent
+    subs    xzr, x5, -128           ; are they both nan?
+    b.eq    return_null
+    cbnz    x4, return_null
+
+multiply_add_zero
+
+; The product is zero, so the sum is the addend.
+
+    cbz     x10, return_zero
+    mov     x0, x2
+    ret
 
 ; -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
 
